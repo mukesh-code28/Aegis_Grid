@@ -545,8 +545,99 @@ export default function AegisGrid() {
                 {/* ── BOTTOM ROW ──────────────────────────────────────────────────── */}
                 <div style={{
                     gridColumn: '1/4', gridRow: '2/3',
-                    display: 'grid', gridTemplateColumns: '1fr 340px', gap: 1,
+                    display: 'grid', gridTemplateColumns: '300px 1fr 280px', gap: 1,
                 }}>
+
+                    {/* ── LOAD SECTOR STATUS ── */}
+                    <div style={{ background: '#070d1a', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                        <PanelHeader dotColor="#ffaa00">LOAD SECTOR STATUS</PanelHeader>
+                        <div style={{ flex: 1, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {[
+                                {
+                                    name: 'HOSPITAL',
+                                    icon: '🏥',
+                                    kw: 180,
+                                    // Hospital NEVER sheds — always active
+                                    active: true,
+                                    protected: true,
+                                    priority: 'P1 — CRITICAL',
+                                },
+                                {
+                                    name: 'INDUSTRIAL',
+                                    icon: '🏭',
+                                    kw: 580,
+                                    // Shed on Load Shedding OR Emergency
+                                    active: action === 'Stable' || action === 'Battery Injection',
+                                    protected: false,
+                                    priority: 'P3 — FIRST SHED',
+                                },
+                                {
+                                    name: 'RESIDENTIAL',
+                                    icon: '🏘️',
+                                    kw: 320,
+                                    // Shed only on Emergency
+                                    active: action !== 'Emergency Load Shedding',
+                                    protected: false,
+                                    priority: 'P2 — SECOND SHED',
+                                },
+                                {
+                                    name: 'COMMERCIAL',
+                                    icon: '🏢',
+                                    kw: 275,
+                                    // Shed only on Emergency
+                                    active: action !== 'Emergency Load Shedding',
+                                    protected: false,
+                                    priority: 'P2 — SECOND SHED',
+                                },
+                            ].map(sector => {
+                                const col = sector.protected
+                                    ? '#00aaff'
+                                    : sector.active ? '#00ff88' : '#ff2244'
+                                const status = sector.protected
+                                    ? '⚡ PROTECTED'
+                                    : sector.active ? '✓ ACTIVE' : '✗ SHED'
+                                return (
+                                    <div key={sector.name} style={{
+                                        border: `1px solid ${col}44`,
+                                        borderLeft: `3px solid ${col}`,
+                                        borderRadius: 2, padding: '6px 10px',
+                                        background: sector.active ? `${col}09` : '#ff224408',
+                                        display: 'flex', alignItems: 'center', gap: 10,
+                                        transition: 'all .5s',
+                                        boxShadow: !sector.active ? '0 0 10px #ff224422' : 'none',
+                                    }}>
+                                        {/* Status dot */}
+                                        <div className={!sector.active ? 'crit-blink' : sector.protected ? 'pulse-dot' : ''}
+                                            style={{
+                                                width: 8, height: 8, borderRadius: '50%',
+                                                background: col, boxShadow: `0 0 8px ${col}`,
+                                                flexShrink: 0,
+                                            }} />
+                                        {/* Info */}
+                                        <div style={{ flex: 1 }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <span style={{ fontFamily: 'Georgia,serif', fontSize: 11, fontWeight: 700, color: col }}>
+                                                    {sector.icon} {sector.name}
+                                                </span>
+                                                <span style={{
+                                                    fontFamily: 'Georgia,serif', fontSize: 9, fontWeight: 700,
+                                                    color: col, letterSpacing: 1,
+                                                }}>{status}</span>
+                                            </div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2 }}>
+                                                <span style={{ fontFamily: 'Georgia,serif', fontSize: 8, color: '#2a4060' }}>
+                                                    {sector.priority}
+                                                </span>
+                                                <span style={{ fontFamily: 'Georgia,serif', fontSize: 8, color: sector.active ? col : '#2a4060' }}>
+                                                    {sector.active ? sector.kw + ' kW' : '0 kW'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </div>
 
                     {/* Control Actions History */}
                     <div style={{ background: '#070d1a', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
