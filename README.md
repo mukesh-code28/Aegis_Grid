@@ -1,98 +1,65 @@
-# AEGIS GRID — Real-Time Power Grid Stability Controller (v2.8)
+# AEGIS GRID — Predictive Stability Microgrid Controller
 
-AEGIS GRID is a high-fidelity ECE (Electronics and Communication Engineering) dashboard designed to simulate and monitor a resilient power grid. It provides real-time analysis of frequency stability, voltage monitoring, and automated load control to prevent systemic grid collapse.
-
-## � Project Overview
-
-The system acts as a **Supervisory Control and Data Acquisition (SCADA)** interface for a balanced power network. It monitors three primary stability vectors:
-1.  **Frequency Synchronization (Hz)**: Ensuring the grid operates at exactly 50 Hz.
-2.  **Voltage Stability (p.u.)**: Tracking voltage drops and surges in Per-Unit values.
-3.  **Active Power Flow**: Visualizing the transfer of energy from renewable sources and ESS to hierarchical loads.
+AEGIS GRID is a high-fidelity power system monitoring and control platform designed to address the **"Low Inertia"** problem in modern renewable-heavy microgrids. It utilizes **Rate of Change of Frequency (RoCoF)** as a primary control metric to predict and mitigate grid instability faster than traditional frequency-only relays.
 
 ---
 
-## 🛠️ Core Implementation Features
+## 🚀 Key Engineering Features
 
-### 1. Digital Twin Simulation Engine
-The dashboard is powered by a **5-Phase Mock Telemetry Engine** that implements discrete-time physics simulation:
-*   **Stability Drifts**: Simulates the rotating inertia of the grid losing or gaining synchronization.
-*   **Glitch Filtering**: Implements a software-based filter that differentiates between sensor noise (spikes) and actual grid crisis.
-*   **Fault Injection**: Can simulate "Grid Stress" by dropping base frequency and voltage to test protective relay logic.
+### 1. Real-Time RoCoF Analysis ($df/dt$)
+Unlike standard controllers that wait for frequency to drop below a dangerous threshold, AEGIS calculates the **derivative of frequency** every 333ms. This allows the system to detect the *imbalance of power* (generation vs load) seconds before a blackout occurs.
 
-### 2. ECE Engineering Instruments
-*   **Per-Unit (p.u.) Voltage Monitor**: Displays voltage relative to fixed nomimal values ($V_{actual} / V_{base}$), a standard in ECE power systems.
-*   **Frequency Gauge**: A custom SVG instrument that visualizes the "Zone of Operation" (Safe, Warning, Critical).
-*   **RoCoF (Rate of Change of Frequency)**: Monitors the acceleration of frequency drops ($df/dt$), critical for fast-acting protection.
+### 2. Intelligent Tiered Response
+The backend controller implements a multi-tier defense strategy:
+*   **Safe Zone (49.8Hz - 50.2Hz):** Nominal operation.
+*   **Corrective Charging (>50.0Hz):** Excess power is diverted to the ESS (Energy Storage System).
+*   **Battery Injection (RoCoF > 0.3Hz/s):** Rapid battery discharge to stabilize frequency.
+*   **Load Shedding (RoCoF > 0.5Hz/s):** Prioritized shedding of non-critical loads (Industrial -> Residential).
 
-### 3. Smart Grid Control Logic
-*   **ESS Battery Dispatch**: Automatically kicks in when $f < 49.8Hz$ to provide frequency support until stability is regained.
-*   **Hierarchical Load Shedding**: Implements a priority-based logic:
-    *   **Tier 1 (Hospital)**: Protected; never shed automatically.
-    *   **Tier 4 (Residential)**: Shed first during frequency instability.
-*   **Live Power Flow Topology**: An SVG-based "Single Line Diagram" that shows energy paths from Solar, Wind, and Batteries into the Load Bus Bar.
+### 3. Grid Recovery Cooldown (New)
+To prevent "Control Hunting" (where rapid toggling of battery/load causes further instability), the system enforces a **5-second recovery window** after any major corrective action. This ensures the grid settling time is respected before new actions are taken.
 
-### 4. Aesthetics & Design
-*   **Midnight Tech Theme**: A premium deep-slate palette optimized for 24/7 control room work.
-*   **Georgia Typography**: Provides a professional, "Engineering Report" feel that is distinct from generic web apps.
-*   **Micro-Animations**: Real-time pulsing of power lines and scan-lines to indicate live system state.
+### 4. Crisis Burst Auto-Lock (Anti-Cyber Attack / Cascading Failure)
+A unique safety feature that monitors the *streak* of instability. If **5 instability events** occur within **10 seconds**, the system assumes a cascading failure or external cyber interference and enters a **Hard Lock State**. Control is paused, and manual **Admin Resume** is required to restore automated operations.
 
 ---
 
-## 🎮 How to use the Controller
+## 🛠️ Technical Stack
 
-1.  **Monitor**: Watch the **Frequency Gauge** and **Voltage Monitor**. Green is nominal ($50Hz$ and $1.0 p.u.$).
-2.  **Analyze**: Use the **Topology Map** to see which sources are providing power. Solar typically fluctuates more than Wind.
-3.  **Stress Test**: Hover over the **"STRESS GRID"** button. This simulates a major plant tripping. You will see frequency drop and the Audit Log will record "Under-voltage alarms."
-4.  **Manual Override**: Click the **"SHED LOAD"** button on individual sector cards to manually disconnect a neighborhood or transit system to save the grid.
-5.  **Audit**: Check the **Audit Log** (Bottom Right) to see the history of system-driven actions (e.g., Battery Dispatch).
+*   **Frontend:** React 18, Vite, Recharts (Real-time telemetry), Custom SVG Gauges.
+*   **Backend:** FastAPI (Python), Uvicorn.
+*   **Control Theory:** Derivative-based stability control (RoCoF), Priority-queued Load Shedding.
+*   **Aesthetics:** High-contrast SCADA design with **Times New Roman** typography for maximum readability in mission-critical environments.
 
 ---
 
-## 🏗️ Technical Stack
+## 📦 Installation & Setup
 
-*   **Frontend**: React 18, Vite.
-*   **Analytics**: Recharts (Customized for ECE data visualization).
-*   **Vector Graphics**: High-performance SVG with dynamic attribute binding for real-time flow.
-*   **Styles**: Pure CSS-in-JS + Global CSS Injection (Zero external CSS dependency).
-
-## 🔌 Backend Integration (FastAPI)
-
-The frontend is now configured to connect to a Python/FastAPI backend.
-
-### 1. Requirements
-Ensure you have the following installed:
-- `pip install fastapi uvicorn pandas`
-
-### 2. Implementation Note
-The frontend polls `http://localhost:8000/api/telemetry` every second. Your FastAPI endpoint should return a JSON object matching this structure:
-```json
-{
-  "corrected_frequency_hz": 50.012,
-  "voltage_pu": 0.998,
-  "zone": "SAFE",
-  "solar_kw": 450,
-  "wind_kw": 320,
-  "battery_soc_pct": 82,
-  "battery_dispatch_kw": 0,
-  "sectors": { ... },
-  "actions": []
-}
+### 1. Backend Setup
+```bash
+cd Aegis_Grid
+pip install fastapi uvicorn pandas
+python -m uvicorn main:app --port 8001
 ```
 
-### 3. Critical: Enable CORS
-Since the React app (port 5173) and FastAPI (port 8000) run on different ports, you **must** enable CORS in your `main.py`:
-
-```python
-from fastapi.middleware.cors import CORSMiddleware
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"], # Or ["http://localhost:5173"]
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+### 2. Frontend Setup
+```bash
+npm install
+npm run dev -- --port 5174
 ```
 
 ---
-*Developed for ECE/EE stability analysis. Connection to Python backend is active.*
+
+## 📊 Dashboard Overview
+
+*   **Frequency Monitor:** Visualizes current HZ and deviation zones.
+*   **Trend Analysis:** Dual-chart view showing Frequency drift vs RoCoF magnitude.
+*   **Audit Log:** High-resolution telemetry log tracking `f`, `R`, and `SOC` per tick.
+*   **Load Sector Status:** Shows real-time connectivity of critical (Hospital) vs non-critical (Commercial) assets.
+*   **System Status:** Monitors Control Cooldown and Instability Streak counters.
+
+---
+
+## ⚖️ License
+AEGIS GRID: Physics-Informed Control for the Next Generation Utility.
+Designed for high-reliability ECE and Smart Grid applications.

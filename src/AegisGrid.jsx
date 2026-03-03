@@ -156,6 +156,13 @@ export default function AegisGrid() {
     })
     const idRef = useRef(0)
 
+    // NEW STATE
+    const [cooldown, setCooldown] = useState(false)
+    const [cooldownLeft, setCooldownLeft] = useState(0)
+    const [systemPaused, setSystemPaused] = useState(false)
+    const [instabilityStreak, setInstabilityStreak] = useState(0)
+    const [resuming, setResuming] = useState(false)
+
     // ── Style injection ─────────────────────────────────────────────────────────
     useEffect(() => {
         const s = document.createElement('style')
@@ -189,7 +196,7 @@ export default function AegisGrid() {
     // ── Fetch logic ─────────────────────────────────────────────────────────────
     async function fetchNext() {
         try {
-            const res = await fetch('http://localhost:8001/next', {
+            const res = await fetch('http://localhost:8000/next', {
                 signal: AbortSignal.timeout(1500)
             })
             if (!res.ok) throw new Error('HTTP ' + res.status)
@@ -222,6 +229,31 @@ export default function AegisGrid() {
             setFreqHist(h => [...h.slice(1), d.frequency])
             setRocofHist(h => [...h.slice(1), d.rocof])
             setActionCounts(prev => ({ ...prev, [d.action]: (prev[d.action] ?? 0) + 1 }))
+
+            // READ NEW FIELDS FROM API
+            setCooldown(d.cooldown_active ?? false)
+            setCooldownLeft(d.cooldown_remaining ?? 0)
+            setSystemPaused(d.system_paused ?? false)
+            setInstabilityStreak(d.instability_streak ?? 0)
+
+            if (d.cooldown_log) {
+                setLogEntries(prev => [{
+                    id: idRef.current++,
+                    ts: new Date().toLocaleTimeString('en-US', { hour12: false }),
+                    msg: d.cooldown_log + ' — ' + (d.cooldown_remaining ?? 0) + 's remaining',
+                    type: 'warning'
+                }, ...prev].slice(0, 80))
+            }
+
+            if (d.burst_log) {
+                setLogEntries(prev => [{
+                    id: idRef.current++,
+                    ts: new Date().toLocaleTimeString('en-US', { hour12: false }),
+                    msg: d.burst_log,
+                    type: 'critical'
+                }, ...prev].slice(0, 80))
+            }
+
             setLogEntries(prev => [{
                 id: idRef.current++,
                 ts: new Date().toLocaleTimeString('en-US', { hour12: false }),
@@ -236,6 +268,34 @@ export default function AegisGrid() {
             setClock(new Date().toLocaleTimeString('en-US', { hour12: false })), 1000)
         return () => { clearInterval(poll); clearInterval(clk) }
     }, [finished])
+
+    // ADMIN RESUME FUNCTION
+    const handleAdminResume = async () => {
+        setResuming(true)
+        try {
+            await fetch('http://localhost:8000/admin/resume', { method: 'POST' })
+            setSystemPaused(false)
+            setInstabilityStreak(0)
+            setLogEntries(prev => [{
+                id: idRef.current++,
+                ts: new Date().toLocaleTimeString('en-US', { hour12: false }),
+                msg: 'Admin resumed system — Crisis lock cleared',
+                type: 'safe'
+            }, ...prev].slice(0, 80))
+        } catch (e) {
+            // silent fail
+        }
+        setResuming(false)
+    }
+
+    const handleFullReset = async () => {
+        try {
+            await fetch('http://localhost:8000/admin/reset', { method: 'POST' })
+            window.location.reload()
+        } catch (e) {
+            window.location.reload()
+        }
+    }
 
     // ── Derived values ──────────────────────────────────────────────────────────
     const action = data?.action ?? 'Stable'
@@ -267,6 +327,43 @@ export default function AegisGrid() {
             background: '#040810', fontFamily: "'Times New Roman', Times, serif", color: '#8ab4d4',
         }}>
 
+            {/* ── CRISIS BURST OVERLAY ── */}
+            {systemPaused && (
+                <div style={{
+                    position: 'fixed', inset: 0, background: 'rgba(0,0,0,.92)',
+                    zIndex: 10001, display: 'flex', flexDirection: 'column',
+                    alignItems: 'center', justifyContent: 'center', gap: 24
+                }}>
+                    <div className="crit-blink" style={{ fontSize: 64, color: '#ff2244' }}>⚠</div>
+                    <div style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 36, fontWeight: 900, color: '#ff2244', letterSpacing: 6 }}>CRISIS BURST DETECTED</div>
+                    <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontFamily: 'Share Tech Mono, monospace', fontSize: 13, color: '#ff6666', letterSpacing: 3 }}>5 INSTABILITY EVENTS IN 10 SECONDS</div>
+                        <div style={{ fontFamily: 'Share Tech Mono, monospace', fontSize: 11, color: '#2a4060', letterSpacing: 2 }}>CASCADING FAILURE OR CYBER ATTACK SUSPECTED</div>
+                    </div>
+                    <div style={{ border: '1px solid #ff224444', padding: '8px 20px', borderRadius: 2 }}>
+                        <div style={{ fontFamily: 'Share Tech Mono, monospace', fontSize: 10, color: '#ff2244' }}>INSTABILITY STREAK: {instabilityStreak} EVENTS</div>
+                    </div>
+                    <div style={{ width: 200, height: 1, background: '#1a3060', margin: 'auto' }} />
+                    <button
+                        onClick={handleAdminResume}
+                        disabled={resuming}
+                        style={{
+                            fontFamily: 'Orbitron, sans-serif', fontSize: 13, border: '2px solid #ff2244', color: '#ff2244',
+                            background: 'transparent', padding: '12px 32px', borderRadius: 2,
+                            cursor: 'pointer', letterSpacing: 4, marginTop: 8,
+                            opacity: resuming ? 0.5 : 1
+                        }}
+                        onMouseEnter={e => !resuming && (e.target.style.background = '#ff224422')}
+                        onMouseLeave={e => !resuming && (e.target.style.background = 'transparent')}
+                    >
+                        {resuming ? "RESUMING..." : "⬛ ADMIN RESUME"}
+                    </button>
+                    <div style={{ fontFamily: 'Share Tech Mono, monospace', fontSize: 9, color: '#2a4060', letterSpacing: 1, textAlign: 'center' }}>
+                        Manual intervention required. All control actions blocked.
+                    </div>
+                </div>
+            )}
+
             {/* ── Simulation Finished Banner ─────────────────────────────────────── */}
             {finished && (
                 <div style={{
@@ -283,7 +380,7 @@ export default function AegisGrid() {
                         color: '#2a4060', letterSpacing: 2,
                     }}>All CSV rows processed. Grid controller session ended.</div>
                     <button
-                        onClick={() => window.location.reload()}
+                        onClick={handleFullReset}
                         style={{
                             fontFamily: "'Times New Roman', Times, serif", fontSize: 11,
                             border: '1px solid #00aaff', color: '#00aaff',
@@ -324,10 +421,11 @@ export default function AegisGrid() {
                     style={{
                         fontFamily: "'Times New Roman', Times, serif", fontSize: 11, fontWeight: 700,
                         letterSpacing: 3, padding: '4px 16px',
-                        border: `1px solid ${zc}`, color: zc,
+                        border: `1px solid ${cooldown && zone === 'SAFE' ? '#ffaa00' : zc}`,
+                        color: cooldown && zone === 'SAFE' ? '#ffaa00' : zc,
                         boxShadow: `0 0 16px ${zc}44`,
                         transition: 'all .4s',
-                    }}>── {zone} ──</div>
+                    }}>── {cooldown && zone === 'SAFE' ? 'COOLDOWN' : zone} ──</div>
 
                 {/* Right cluster */}
                 <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 20 }}>
@@ -461,7 +559,7 @@ export default function AegisGrid() {
                 <div style={{ background: '#070d1a', display: 'flex', flexDirection: 'column', gridRow: '1/2' }}>
 
                     {/* Battery */}
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', opacity: cooldown ? 0.5 : 1, outline: cooldown ? '1px solid #ffaa0066' : 'none' }}>
                         <PanelHeader dotColor="#00ff88">ESS BATTERY STATUS</PanelHeader>
                         <div style={{
                             flex: 1, display: 'flex', flexDirection: 'column',
@@ -500,9 +598,9 @@ export default function AegisGrid() {
                             {/* Action label */}
                             <div style={{
                                 fontFamily: "'Times New Roman', Times, serif", fontSize: 11,
-                                color: zc, textAlign: 'center', letterSpacing: 2, marginTop: 4,
+                                color: cooldown ? '#ffaa00' : zc, textAlign: 'center', letterSpacing: 2, marginTop: 4,
                                 textShadow: `0 0 10px ${zc}88`,
-                            }}>{data?.action ?? 'Stable'}</div>
+                            }}>{cooldown ? "DISPATCH LOCKED" : (data?.action ?? 'Stable')}</div>
                         </div>
                     </div>
 
@@ -544,6 +642,34 @@ export default function AegisGrid() {
                                     {Math.abs(rocof) > 0.5 ? '⚠ CRISIS' : Math.abs(rocof) > 0.3 ? '△ ELEVATED' : '✓ STABLE'}
                                 </div>
                             </div>
+
+                            {/* Control Cooldown */}
+                            <div>
+                                <div style={{ fontFamily: "Share Tech Mono, monospace", fontSize: 9, color: '#2a4060', letterSpacing: 1 }}>CONTROL COOLDOWN</div>
+                                <div style={{
+                                    padding: '4px 8px', borderRadius: 2, marginTop: 4,
+                                    background: cooldown ? '#ffaa0011' : '#00ff8811',
+                                    border: `1px solid ${cooldown ? '#ffaa00' : '#00ff88'}`,
+                                    color: cooldown ? '#ffaa00' : '#00ff88',
+                                    fontFamily: 'Orbitron, sans-serif', fontSize: 11, letterSpacing: 2
+                                }}>
+                                    {cooldown ? `⏳ BLOCKED — ${cooldownLeft}s` : "✓ READY"}
+                                </div>
+                            </div>
+
+                            {/* Instability Streak */}
+                            <div>
+                                <div style={{ fontFamily: "Share Tech Mono, monospace", fontSize: 9, color: '#2a4060', letterSpacing: 1 }}>INSTABILITY STREAK</div>
+                                <div className={instabilityStreak >= 5 ? 'crit-blink' : ''} style={{
+                                    padding: '4px 8px', borderRadius: 2, marginTop: 4,
+                                    color: instabilityStreak === 0 ? '#00ff88' : instabilityStreak < 3 ? '#ffaa00' : instabilityStreak < 5 ? '#ff6600' : '#ff2244',
+                                    background: (instabilityStreak === 0 ? '#00ff88' : instabilityStreak < 3 ? '#ffaa00' : instabilityStreak < 5 ? '#ff6600' : '#ff2244') + '11',
+                                    border: `1px solid ${instabilityStreak === 0 ? '#00ff88' : instabilityStreak < 3 ? '#ffaa00' : instabilityStreak < 5 ? '#ff6600' : '#ff2244'}`,
+                                    fontFamily: 'Orbitron, sans-serif', fontSize: 11, letterSpacing: 2
+                                }}>
+                                    {instabilityStreak === 0 ? "✓ CLEAR" : instabilityStreak < 5 ? (instabilityStreak >= 3 ? "⚠ " : "△ ") + instabilityStreak + " / 5" : "🔴 LOCKED"}
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -563,7 +689,6 @@ export default function AegisGrid() {
                                     name: 'HOSPITAL',
                                     icon: '🏥',
                                     kw: 180,
-                                    // Hospital NEVER sheds — always active
                                     active: true,
                                     protected: true,
                                     priority: 'P1 — CRITICAL',
@@ -572,7 +697,6 @@ export default function AegisGrid() {
                                     name: 'INDUSTRIAL',
                                     icon: '🏭',
                                     kw: 580,
-                                    // Shed on Load Shedding OR Emergency
                                     active: action === 'Stable' || action === 'Battery Injection',
                                     protected: false,
                                     priority: 'P3 — FIRST SHED',
@@ -581,7 +705,6 @@ export default function AegisGrid() {
                                     name: 'RESIDENTIAL',
                                     icon: '🏘️',
                                     kw: 320,
-                                    // Shed only on Emergency
                                     active: action !== 'Emergency Load Shedding',
                                     protected: false,
                                     priority: 'P2 — SECOND SHED',
@@ -590,7 +713,6 @@ export default function AegisGrid() {
                                     name: 'COMMERCIAL',
                                     icon: '🏢',
                                     kw: 275,
-                                    // Shed only on Emergency
                                     active: action !== 'Emergency Load Shedding',
                                     protected: false,
                                     priority: 'P2 — SECOND SHED',
@@ -666,7 +788,17 @@ export default function AegisGrid() {
                                             background: isCurrentAction ? `${color}11` : 'transparent',
                                             boxShadow: isCurrentAction ? `0 0 16px ${color}44` : 'none',
                                             transition: 'all .4s',
+                                            position: 'relative'
                                         }}>
+                                        {cooldown && key !== 'Stable' && (
+                                            <div style={{
+                                                position: 'absolute', inset: 0, background: 'rgba(4,8,16,.6)',
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                zIndex: 10
+                                            }}>
+                                                <span style={{ fontFamily: 'Share Tech Mono, monospace', fontSize: 8, color: '#ffaa00', letterSpacing: 2 }}>LOCKED</span>
+                                            </div>
+                                        )}
                                         <div style={{
                                             fontFamily: "'Times New Roman', Times, serif", fontSize: 9, fontWeight: 700,
                                             letterSpacing: 2, color: isCurrentAction ? color : color + '88',

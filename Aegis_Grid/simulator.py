@@ -9,7 +9,7 @@ class DataSimulator:
 
     def get_next(self):
         if self.index >= len(self.data):
-            return None
+            self.index = 1 # Loop back to start
 
         current = self.data.iloc[self.index]["Frequency"]
         previous = self.data.iloc[self.index - 1]["Frequency"]
